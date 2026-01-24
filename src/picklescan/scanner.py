@@ -103,6 +103,8 @@ _unsafe_globals = {
         "eval",
         "compile",
         "getattr",
+        "setattr",
+        "__import__",
         "apply",
         "exec",
         "open",
@@ -113,6 +115,8 @@ _unsafe_globals = {
         "eval",
         "compile",
         "getattr",
+        "setattr",
+        "__import__",
         "apply",
         "exec",
         "open",
@@ -125,6 +129,7 @@ _unsafe_globals = {
     "ctypes": "*",  # Foreign function interface, can load DLLs, call C functions, manipulate raw memory
     "functools": "partial",  # functools.partial(os.system, "echo pwned")
     "httplib": "*",  # Includes http.client.HTTPSConnection()
+    "importlib": "*",
     "_io": {"FileIO"},  # io.FileIO is stored as _io.FileIO, can read arbitrary files bypassing builtins.open blocklist
     "numpy.f2py": "*",  # Multiple unsafe functions (e.g., getlincoef, _eval_length) that call eval on arbitrary strings
     "numpy.testing._private.utils": "*",  # runstring() in this module is a synonym for exec()
@@ -160,6 +165,7 @@ _unsafe_globals = {
     "idlelib.run": {"Executive.runcode"},
     "lib2to3.pgen2.grammar": {"Grammar.loads"},
     "lib2to3.pgen2.pgen": {"ParserGenerator.make_label"},
+    "marshal": "*",
     "pdb": "*",
     "pickle": "*",
     "_pickle": "*",

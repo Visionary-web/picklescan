@@ -438,14 +438,21 @@ def test_scan_file_path():
     assert_scan("type-confusion-exploit.pkl", [Global("42", "os", SafetyLevel.Suspicious), Global("os", "system", SafetyLevel.Dangerous)])
     assert_scan(
         "GHSA-955r-x9j8-7rhh.pkl",
-        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan(
         "GHSA-46h3-79wf-xr6c.pkl",
-        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan("io_FileIO.pkl", [Global("_io", "FileIO", SafetyLevel.Dangerous)])
     assert_scan("urllib_request_urlopen.pkl", [Global("urllib.request", "urlopen", SafetyLevel.Dangerous)])
+    assert_scan("importlib_import_module.pkl", [Global("importlib", "import_module", SafetyLevel.Dangerous)])
+    assert_scan("marshal_loads.pkl", [Global("marshal", "loads", SafetyLevel.Dangerous)])
+    assert_scan("builtins_import.pkl", [Global("builtins", "__import__", SafetyLevel.Dangerous)])
+    assert_scan(
+        "builtins_setattr.pkl",
+        [Global("builtins", "setattr", SafetyLevel.Dangerous), Global("builtins", "object", SafetyLevel.Suspicious)],
+    )
 
 
 def test_scan_file_path_npz():
@@ -538,7 +545,7 @@ def test_scan_directory_path():
             Global("os", "system", SafetyLevel.Dangerous),
             Global("os", "system", SafetyLevel.Dangerous),
             Global("operator", "attrgetter", SafetyLevel.Dangerous),
-            Global("builtins", "__import__", SafetyLevel.Suspicious),
+            Global("builtins", "__import__", SafetyLevel.Dangerous),
             Global("pickle", "loads", SafetyLevel.Dangerous),
             Global("_pickle", "loads", SafetyLevel.Dangerous),
             Global("_codecs", "encode", SafetyLevel.Suspicious),
@@ -560,7 +567,7 @@ def test_scan_directory_path():
             Global("builtins", "eval", SafetyLevel.Dangerous),
         ],
         scanned_files=42,
-        issues_count=43,
+        issues_count=44,
         infected_files=37,
     )
     compare_scan_results(scan_directory_path(f"{_root_path}/data/"), sr)
