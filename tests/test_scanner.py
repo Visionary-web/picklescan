@@ -41,17 +41,18 @@ class Malicious2:
 
 
 class HTTPResponse:
-    def __init__(self, status, data=None):
+    def __init__(self, status, data=None, headers=None):
         self.status = status
         self.reason = "mock reason"
         self.data = data
+        self.headers = headers or {}
 
     def read(self):
         return self.data
 
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, *args, **kwargs):
         self.host = host
         self.response = None
 
@@ -126,8 +127,58 @@ def compare_scan_results(sr1: ScanResult, sr2: ScanResult):
 def test_http_get():
     assert _http_get("https://localhost/mock/200") == b"mock123"
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="HTTP 400"):
         _http_get("https://localhost/mock/400")
+
+    # Test scheme validation
+    with pytest.raises(RuntimeError, match="Only HTTPS is allowed"):
+        _http_get("http://localhost/mock/200")
+
+    # Test redirection
+    class MockRedirectConnection:
+        def __init__(self, host, *args, **kwargs):
+            self.host = host
+            self.calls = 0
+
+        def request(self, method, path):
+            self.calls += 1
+            self.path = path
+
+        def getresponse(self):
+            if self.path == "/redirect":
+                return HTTPResponse(302, headers={"Location": "/target"})
+            return HTTPResponse(200, b"target reached")
+
+        def close(self):
+            pass
+
+    original_conn = http.client.HTTPSConnection
+    http.client.HTTPSConnection = MockRedirectConnection
+    try:
+        assert _http_get("https://localhost/redirect") == b"target reached"
+    finally:
+        http.client.HTTPSConnection = original_conn
+
+    # Test redirection limit
+    class MockLoopConnection:
+        def __init__(self, host, *args, **kwargs):
+            pass
+
+        def request(self, method, path):
+            pass
+
+        def getresponse(self):
+            return HTTPResponse(302, headers={"Location": "/loop"})
+
+        def close(self):
+            pass
+
+    http.client.HTTPSConnection = MockLoopConnection
+    try:
+        with pytest.raises(RuntimeError, match="Max redirections reached"):
+            _http_get("https://localhost/loop")
+    finally:
+        http.client.HTTPSConnection = original_conn
 
 
 def test_list_globals():
