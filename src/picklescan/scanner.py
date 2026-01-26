@@ -107,6 +107,8 @@ _unsafe_globals = {
         "exec",
         "open",
         "breakpoint",
+        "__import__",
+        "setattr",
     },
     "builtins": {
         # Pickle versions 3, 4 have those function under 'builtins'
@@ -117,6 +119,8 @@ _unsafe_globals = {
         "exec",
         "open",
         "breakpoint",
+        "__import__",
+        "setattr",
     },
     "aiohttp": "*",
     "asyncio": "*",
@@ -125,6 +129,7 @@ _unsafe_globals = {
     "ctypes": "*",  # Foreign function interface, can load DLLs, call C functions, manipulate raw memory
     "functools": "partial",  # functools.partial(os.system, "echo pwned")
     "httplib": "*",  # Includes http.client.HTTPSConnection()
+    "importlib": "*",
     "_io": {"FileIO"},  # io.FileIO is stored as _io.FileIO, can read arbitrary files bypassing builtins.open blocklist
     "numpy.f2py": "*",  # Multiple unsafe functions (e.g., getlincoef, _eval_length) that call eval on arbitrary strings
     "numpy.testing._private.utils": "*",  # runstring() in this module is a synonym for exec()
@@ -160,6 +165,7 @@ _unsafe_globals = {
     "idlelib.run": {"Executive.runcode"},
     "lib2to3.pgen2.grammar": {"Grammar.loads"},
     "lib2to3.pgen2.pgen": {"ParserGenerator.make_label"},
+    "marshal": "*",
     "pdb": "*",
     "pickle": "*",
     "_pickle": "*",
@@ -237,19 +243,29 @@ def _is_7z_file(f: IO[bytes]) -> bool:
     return read_bytes == local_header_magic_number
 
 
-def _http_get(url) -> bytes:
+def _http_get(url, timeout=10, max_redirections=5) -> bytes:
+    if max_redirections < 0:
+        raise RuntimeError(f"Max redirections exceeded for URL: {url}")
+
     _log.debug(f"Request: GET {url}")
 
     parsed_url = urllib.parse.urlparse(url)
+    if parsed_url.scheme != "https":
+        raise RuntimeError(f"Enforcing HTTPS, but got: {parsed_url.scheme}")
+
     path_and_query = parsed_url.path + ("?" + parsed_url.query if len(parsed_url.query) > 0 else "")
 
-    conn = http.client.HTTPSConnection(parsed_url.netloc)
+    conn = http.client.HTTPSConnection(parsed_url.netloc, timeout=timeout)
     try:
         conn.request("GET", path_and_query)
         response = conn.getresponse()
         _log.debug(f"Response: status code {response.status} reason {response.reason}")
-        if response.status == 302:  # Follow redirections
-            return _http_get(response.headers["Location"])
+        if response.status in (301, 302, 303, 307, 308):  # Follow redirections
+            redirect_url = response.headers.get("Location")
+            if not redirect_url:
+                raise RuntimeError(f"Redirected with status {response.status} but no Location header")
+            redirect_url = urllib.parse.urljoin(url, redirect_url)
+            return _http_get(redirect_url, timeout=timeout, max_redirections=max_redirections - 1)
         elif response.status >= 400:
             raise RuntimeError(
                 f"HTTP {response.status} ({response.reason}) calling GET {parsed_url.scheme}://{parsed_url.netloc}{path_and_query}"
