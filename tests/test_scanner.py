@@ -41,18 +41,20 @@ class Malicious2:
 
 
 class HTTPResponse:
-    def __init__(self, status, data=None):
+    def __init__(self, status, data=None, headers=None):
         self.status = status
         self.reason = "mock reason"
         self.data = data
+        self.headers = headers or {}
 
     def read(self):
         return self.data
 
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, timeout=None):
         self.host = host
+        self.timeout = timeout
         self.response = None
 
     def request(self, method, path_and_query):
@@ -62,6 +64,10 @@ class MockHTTPSConnection:
             self.response = HTTPResponse(200, b"mock123")
         elif target == "GET https://localhost/mock/400":
             self.response = HTTPResponse(400)
+        elif target == "GET https://localhost/mock/302":
+            self.response = HTTPResponse(302, headers={"Location": "https://localhost/mock/200"})
+        elif target == "GET https://localhost/mock/loop":
+            self.response = HTTPResponse(302, headers={"Location": "https://localhost/mock/loop"})
         elif target == "GET https://localhost/mock/pickle/benign":
             self.response = HTTPResponse(200, pickle.dumps({"a": 0, "b": 1, "c": 2}))
         elif target == "GET https://localhost/mock/pickle/malicious":
@@ -126,8 +132,18 @@ def compare_scan_results(sr1: ScanResult, sr2: ScanResult):
 def test_http_get():
     assert _http_get("https://localhost/mock/200") == b"mock123"
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="HTTP 400"):
         _http_get("https://localhost/mock/400")
+
+    with pytest.raises(RuntimeError, match="Only HTTPS URLs are supported"):
+        _http_get("http://localhost/mock/200")
+
+    assert _http_get("https://localhost/mock/302") == b"mock123"
+
+
+def test_http_get_redirection_limit():
+    with pytest.raises(RuntimeError, match="Too many redirections"):
+        _http_get("https://localhost/mock/loop")
 
 
 def test_list_globals():
@@ -387,11 +403,13 @@ def test_scan_file_path():
     assert_scan("type-confusion-exploit.pkl", [Global("42", "os", SafetyLevel.Suspicious), Global("os", "system", SafetyLevel.Dangerous)])
     assert_scan(
         "GHSA-955r-x9j8-7rhh.pkl",
-        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
+        issues_count=2,
     )
     assert_scan(
         "GHSA-46h3-79wf-xr6c.pkl",
-        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
+        issues_count=2,
     )
     assert_scan("io_FileIO.pkl", [Global("_io", "FileIO", SafetyLevel.Dangerous)])
     assert_scan("urllib_request_urlopen.pkl", [Global("urllib.request", "urlopen", SafetyLevel.Dangerous)])
@@ -487,7 +505,7 @@ def test_scan_directory_path():
             Global("os", "system", SafetyLevel.Dangerous),
             Global("os", "system", SafetyLevel.Dangerous),
             Global("operator", "attrgetter", SafetyLevel.Dangerous),
-            Global("builtins", "__import__", SafetyLevel.Suspicious),
+            Global("builtins", "__import__", SafetyLevel.Dangerous),
             Global("pickle", "loads", SafetyLevel.Dangerous),
             Global("_pickle", "loads", SafetyLevel.Dangerous),
             Global("_codecs", "encode", SafetyLevel.Suspicious),
@@ -509,7 +527,7 @@ def test_scan_directory_path():
             Global("builtins", "eval", SafetyLevel.Dangerous),
         ],
         scanned_files=42,
-        issues_count=43,
+        issues_count=44,
         infected_files=37,
     )
     compare_scan_results(scan_directory_path(f"{_root_path}/data/"), sr)
