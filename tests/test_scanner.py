@@ -51,8 +51,9 @@ class HTTPResponse:
 
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, timeout=None):
         self.host = host
+        self.timeout = timeout
         self.response = None
 
     def request(self, method, path_and_query):
@@ -387,11 +388,11 @@ def test_scan_file_path():
     assert_scan("type-confusion-exploit.pkl", [Global("42", "os", SafetyLevel.Suspicious), Global("os", "system", SafetyLevel.Dangerous)])
     assert_scan(
         "GHSA-955r-x9j8-7rhh.pkl",
-        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan(
         "GHSA-46h3-79wf-xr6c.pkl",
-        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan("io_FileIO.pkl", [Global("_io", "FileIO", SafetyLevel.Dangerous)])
     assert_scan("urllib_request_urlopen.pkl", [Global("urllib.request", "urlopen", SafetyLevel.Dangerous)])
@@ -487,7 +488,7 @@ def test_scan_directory_path():
             Global("os", "system", SafetyLevel.Dangerous),
             Global("os", "system", SafetyLevel.Dangerous),
             Global("operator", "attrgetter", SafetyLevel.Dangerous),
-            Global("builtins", "__import__", SafetyLevel.Suspicious),
+            Global("builtins", "__import__", SafetyLevel.Dangerous),
             Global("pickle", "loads", SafetyLevel.Dangerous),
             Global("_pickle", "loads", SafetyLevel.Dangerous),
             Global("_codecs", "encode", SafetyLevel.Suspicious),
@@ -509,7 +510,7 @@ def test_scan_directory_path():
             Global("builtins", "eval", SafetyLevel.Dangerous),
         ],
         scanned_files=42,
-        issues_count=43,
+        issues_count=44,
         infected_files=37,
     )
     compare_scan_results(scan_directory_path(f"{_root_path}/data/"), sr)

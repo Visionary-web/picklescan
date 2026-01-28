@@ -1,0 +1,4 @@
+## 2025-05-15 - Hardening _http_get and unsafe globals
+**Vulnerability:** The `_http_get` utility was vulnerable to Denial of Service (DoS) due to missing timeouts and redirection limits. It also lacked support for various redirect status codes and relative URLs. Additionally, `builtins.__import__` and `builtins.setattr` were not flagged as dangerous, leaving gaps in malicious pickle detection.
+**Learning:** In-house HTTP implementations often miss critical security controls like timeouts and redirect limits. Detection logic must also be continually hardened as powerful builtins like `__import__` and `setattr` can be used to orchestrate complex exploits.
+**Prevention:** Use a 10s timeout and a max redirection limit of 5 for all network calls. Ensure the block-list includes all builtins that allow arbitrary code execution or state modification.
