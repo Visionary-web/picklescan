@@ -107,6 +107,8 @@ _unsafe_globals = {
         "exec",
         "open",
         "breakpoint",
+        "__import__",
+        "setattr",
     },
     "builtins": {
         # Pickle versions 3, 4 have those function under 'builtins'
@@ -117,6 +119,8 @@ _unsafe_globals = {
         "exec",
         "open",
         "breakpoint",
+        "__import__",
+        "setattr",
     },
     "aiohttp": "*",
     "asyncio": "*",
@@ -237,19 +241,25 @@ def _is_7z_file(f: IO[bytes]) -> bool:
     return read_bytes == local_header_magic_number
 
 
-def _http_get(url) -> bytes:
+def _http_get(url, redirects=5) -> bytes:
     _log.debug(f"Request: GET {url}")
+
+    if redirects < 0:
+        raise RuntimeError(f"Max redirections reached calling GET {url}")
 
     parsed_url = urllib.parse.urlparse(url)
     path_and_query = parsed_url.path + ("?" + parsed_url.query if len(parsed_url.query) > 0 else "")
 
-    conn = http.client.HTTPSConnection(parsed_url.netloc)
+    conn = http.client.HTTPSConnection(parsed_url.netloc, timeout=10)
     try:
         conn.request("GET", path_and_query)
         response = conn.getresponse()
         _log.debug(f"Response: status code {response.status} reason {response.reason}")
-        if response.status == 302:  # Follow redirections
-            return _http_get(response.headers["Location"])
+        if response.status in (301, 302, 303, 307, 308):  # Follow redirections
+            location = response.headers.get("Location")
+            if location is None:
+                raise RuntimeError(f"HTTP {response.status} without Location header calling GET {url}")
+            return _http_get(urllib.parse.urljoin(url, location), redirects - 1)
         elif response.status >= 400:
             raise RuntimeError(
                 f"HTTP {response.status} ({response.reason}) calling GET {parsed_url.scheme}://{parsed_url.netloc}{path_and_query}"
