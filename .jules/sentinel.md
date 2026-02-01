@@ -1,0 +1,4 @@
+## 2025-05-22 - Network and Scanner Hardening
+**Vulnerability:** The `_http_get` function was susceptible to Denial of Service (DoS) via infinite redirect loops and lacked timeouts. Additionally, `builtins.__import__` and `builtins.setattr` were only flagged as "Suspicious" instead of "Dangerous".
+**Learning:** In a security scanner, every network interaction must be strictly bounded. Standard library `http.client` doesn't provide automatic redirect handling or timeouts by default, which can lead to hanging processes or recursion depth issues.
+**Prevention:** Always set explicit timeouts on network connections and implement a hard limit on the number of redirects. Use `urllib.parse.urljoin` to safely handle relative redirection paths. Ensure that all core Python functions that can lead to RCE are classified with the highest safety level.
