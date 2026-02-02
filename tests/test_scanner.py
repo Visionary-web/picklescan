@@ -51,8 +51,9 @@ class HTTPResponse:
 
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, timeout=None):
         self.host = host
+        self.timeout = timeout
         self.response = None
 
     def request(self, method, path_and_query):

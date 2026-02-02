@@ -240,23 +240,39 @@ def _is_7z_file(f: IO[bytes]) -> bool:
 def _http_get(url) -> bytes:
     _log.debug(f"Request: GET {url}")
 
-    parsed_url = urllib.parse.urlparse(url)
-    path_and_query = parsed_url.path + ("?" + parsed_url.query if len(parsed_url.query) > 0 else "")
+    max_redirects = 5
+    timeout = 10
 
-    conn = http.client.HTTPSConnection(parsed_url.netloc)
-    try:
-        conn.request("GET", path_and_query)
-        response = conn.getresponse()
-        _log.debug(f"Response: status code {response.status} reason {response.reason}")
-        if response.status == 302:  # Follow redirections
-            return _http_get(response.headers["Location"])
-        elif response.status >= 400:
-            raise RuntimeError(
-                f"HTTP {response.status} ({response.reason}) calling GET {parsed_url.scheme}://{parsed_url.netloc}{path_and_query}"
-            )
-        return response.read()
-    finally:
-        conn.close()
+    for _ in range(max_redirects + 1):
+        parsed_url = urllib.parse.urlparse(url)
+        if parsed_url.scheme != "https":
+            raise RuntimeError(f"Only HTTPS URLs are supported: {url}")
+
+        path_and_query = parsed_url.path + ("?" + parsed_url.query if len(parsed_url.query) > 0 else "")
+
+        conn = http.client.HTTPSConnection(parsed_url.netloc, timeout=timeout)
+        try:
+            conn.request("GET", path_and_query)
+            response = conn.getresponse()
+            _log.debug(f"Response: status code {response.status} reason {response.reason}")
+
+            # Follow redirections (301, 302, 303, 307, 308)
+            if response.status in (301, 302, 303, 307, 308):
+                location = response.headers.get("Location")
+                if not location:
+                    break
+                url = urllib.parse.urljoin(url, location)
+                _log.debug(f"Following redirection to {url}")
+                continue
+
+            if response.status >= 400:
+                raise RuntimeError(f"HTTP {response.status} ({response.reason}) calling GET {url}")
+
+            return response.read()
+        finally:
+            conn.close()
+
+    raise RuntimeError(f"Too many redirections calling GET {url}")
 
 
 def _list_globals(data: IO[bytes], multiple_pickles=True) -> Set[Tuple[str, str]]:
