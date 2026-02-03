@@ -41,18 +41,23 @@ class Malicious2:
 
 
 class HTTPResponse:
-    def __init__(self, status, data=None):
+    def __init__(self, status, data=None, headers=None):
         self.status = status
         self.reason = "mock reason"
         self.data = data
+        self.headers = headers or {}
 
     def read(self):
         return self.data
 
+    def getheader(self, name):
+        return self.headers.get(name)
+
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, timeout=None):
         self.host = host
+        self.timeout = timeout
         self.response = None
 
     def request(self, method, path_and_query):
@@ -62,6 +67,16 @@ class MockHTTPSConnection:
             self.response = HTTPResponse(200, b"mock123")
         elif target == "GET https://localhost/mock/400":
             self.response = HTTPResponse(400)
+        elif target == "GET https://localhost/mock/redirect/loop":
+            self.response = HTTPResponse(302, headers={"Location": "/mock/redirect/loop"})
+        elif target == "GET https://localhost/mock/redirect/relative":
+            self.response = HTTPResponse(302, headers={"Location": "../200"})
+        elif target == "GET https://localhost/mock/redirect/301":
+            self.response = HTTPResponse(301, headers={"Location": "/mock/200"})
+        elif target == "GET https://localhost/mock/timeout":
+            import socket
+
+            raise socket.timeout("timeout")
         elif target == "GET https://localhost/mock/pickle/benign":
             self.response = HTTPResponse(200, pickle.dumps({"a": 0, "b": 1, "c": 2}))
         elif target == "GET https://localhost/mock/pickle/malicious":
@@ -128,6 +143,20 @@ def test_http_get():
 
     with pytest.raises(RuntimeError):
         _http_get("https://localhost/mock/400")
+
+    with pytest.raises(RuntimeError, match="Max redirections reached"):
+        _http_get("https://localhost/mock/redirect/loop")
+
+    assert _http_get("https://localhost/mock/redirect/relative") == b"mock123"
+    assert _http_get("https://localhost/mock/redirect/301") == b"mock123"
+
+    import socket
+
+    with pytest.raises(socket.timeout):
+        _http_get("https://localhost/mock/timeout")
+
+    with pytest.raises(RuntimeError, match="Insecure URL scheme"):
+        _http_get("http://localhost/mock/200")
 
 
 def test_list_globals():
