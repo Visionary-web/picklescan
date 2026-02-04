@@ -41,18 +41,23 @@ class Malicious2:
 
 
 class HTTPResponse:
-    def __init__(self, status, data=None):
+    def __init__(self, status, data=None, headers=None):
         self.status = status
         self.reason = "mock reason"
         self.data = data
+        self.headers = headers or {}
 
     def read(self):
         return self.data
 
+    def getheader(self, name, default=None):
+        return self.headers.get(name, default)
+
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, timeout=None):
         self.host = host
+        self.timeout = timeout
         self.response = None
 
     def request(self, method, path_and_query):
