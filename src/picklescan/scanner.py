@@ -103,6 +103,8 @@ _unsafe_globals = {
         "eval",
         "compile",
         "getattr",
+        "setattr",
+        "__import__",
         "apply",
         "exec",
         "open",
@@ -113,6 +115,8 @@ _unsafe_globals = {
         "eval",
         "compile",
         "getattr",
+        "setattr",
+        "__import__",
         "apply",
         "exec",
         "open",
@@ -237,23 +241,29 @@ def _is_7z_file(f: IO[bytes]) -> bool:
     return read_bytes == local_header_magic_number
 
 
-def _http_get(url) -> bytes:
+def _http_get(url, timeout=10, max_redirects=5) -> bytes:
     _log.debug(f"Request: GET {url}")
 
     parsed_url = urllib.parse.urlparse(url)
+    if parsed_url.scheme != "https":
+        raise RuntimeError(f"Insecure URL scheme: {parsed_url.scheme}")
+
     path_and_query = parsed_url.path + ("?" + parsed_url.query if len(parsed_url.query) > 0 else "")
 
-    conn = http.client.HTTPSConnection(parsed_url.netloc)
+    conn = http.client.HTTPSConnection(parsed_url.netloc, timeout=timeout)
     try:
         conn.request("GET", path_and_query)
         response = conn.getresponse()
         _log.debug(f"Response: status code {response.status} reason {response.reason}")
-        if response.status == 302:  # Follow redirections
-            return _http_get(response.headers["Location"])
+        if response.status in (301, 302, 303, 307, 308):  # Follow redirections
+            if max_redirects <= 0:
+                raise RuntimeError(f"Too many redirections calling GET {url}")
+            location = response.headers.get("Location")
+            if not location:
+                raise RuntimeError(f"Redirect missing Location header in {response.status} response")
+            return _http_get(urllib.parse.urljoin(url, location), timeout, max_redirects - 1)
         elif response.status >= 400:
-            raise RuntimeError(
-                f"HTTP {response.status} ({response.reason}) calling GET {parsed_url.scheme}://{parsed_url.netloc}{path_and_query}"
-            )
+            raise RuntimeError(f"HTTP {response.status} ({response.reason}) calling GET {url}")
         return response.read()
     finally:
         conn.close()
