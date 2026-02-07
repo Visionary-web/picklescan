@@ -51,27 +51,28 @@ class HTTPResponse:
 
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, timeout=None):
         self.host = host
+        self.timeout = timeout
         self.response = None
 
     def request(self, method, path_and_query):
         assert self.response is None
         target = f"{method} https://{self.host}{path_and_query}"
-        if target == "GET https://localhost/mock/200":
+        if target == "GET https://example.com/mock/200":
             self.response = HTTPResponse(200, b"mock123")
-        elif target == "GET https://localhost/mock/400":
+        elif target == "GET https://example.com/mock/400":
             self.response = HTTPResponse(400)
-        elif target == "GET https://localhost/mock/pickle/benign":
+        elif target == "GET https://example.com/mock/pickle/benign":
             self.response = HTTPResponse(200, pickle.dumps({"a": 0, "b": 1, "c": 2}))
-        elif target == "GET https://localhost/mock/pickle/malicious":
+        elif target == "GET https://example.com/mock/pickle/malicious":
             self.response = HTTPResponse(200, pickle.dumps(Malicious2()))
-        elif target == "GET https://localhost/mock/zip/benign":
+        elif target == "GET https://example.com/mock/zip/benign":
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w") as zip:
                 zip.writestr("data.pkl", pickle.dumps({"a": 0, "b": 1, "c": 2}))
             self.response = HTTPResponse(200, buffer.getbuffer())
-        elif target == "GET https://localhost/mock/zip/malicious":
+        elif target == "GET https://example.com/mock/zip/malicious":
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w") as zip:
                 zip.writestr("data.pkl", pickle.dumps(Malicious1()))
@@ -124,10 +125,10 @@ def compare_scan_results(sr1: ScanResult, sr2: ScanResult):
 
 
 def test_http_get():
-    assert _http_get("https://localhost/mock/200") == b"mock123"
+    assert _http_get("https://example.com/mock/200") == b"mock123"
 
     with pytest.raises(RuntimeError):
-        _http_get("https://localhost/mock/400")
+        _http_get("https://example.com/mock/400")
 
 
 def test_list_globals():
@@ -387,11 +388,11 @@ def test_scan_file_path():
     assert_scan("type-confusion-exploit.pkl", [Global("42", "os", SafetyLevel.Suspicious), Global("os", "system", SafetyLevel.Dangerous)])
     assert_scan(
         "GHSA-955r-x9j8-7rhh.pkl",
-        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan(
         "GHSA-46h3-79wf-xr6c.pkl",
-        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan("io_FileIO.pkl", [Global("_io", "FileIO", SafetyLevel.Dangerous)])
     assert_scan("urllib_request_urlopen.pkl", [Global("urllib.request", "urlopen", SafetyLevel.Dangerous)])
@@ -487,7 +488,7 @@ def test_scan_directory_path():
             Global("os", "system", SafetyLevel.Dangerous),
             Global("os", "system", SafetyLevel.Dangerous),
             Global("operator", "attrgetter", SafetyLevel.Dangerous),
-            Global("builtins", "__import__", SafetyLevel.Suspicious),
+            Global("builtins", "__import__", SafetyLevel.Dangerous),
             Global("pickle", "loads", SafetyLevel.Dangerous),
             Global("_pickle", "loads", SafetyLevel.Dangerous),
             Global("_codecs", "encode", SafetyLevel.Suspicious),
@@ -509,7 +510,7 @@ def test_scan_directory_path():
             Global("builtins", "eval", SafetyLevel.Dangerous),
         ],
         scanned_files=42,
-        issues_count=43,
+        issues_count=44,
         infected_files=37,
     )
     compare_scan_results(scan_directory_path(f"{_root_path}/data/"), sr)
@@ -517,14 +518,14 @@ def test_scan_directory_path():
 
 def test_scan_url():
     safe = ScanResult([], 1, 0, 0)
-    compare_scan_results(scan_url("https://localhost/mock/pickle/benign"), safe)
-    compare_scan_results(scan_url("https://localhost/mock/zip/benign"), safe)
+    compare_scan_results(scan_url("https://example.com/mock/pickle/benign"), safe)
+    compare_scan_results(scan_url("https://example.com/mock/zip/benign"), safe)
 
     malicious = ScanResult([Global(os.name, "system", SafetyLevel.Dangerous)], 1, 1, 1)
-    compare_scan_results(scan_url("https://localhost/mock/pickle/malicious"), malicious)
+    compare_scan_results(scan_url("https://example.com/mock/pickle/malicious"), malicious)
 
     malicious_zip = ScanResult([Global("builtins", "eval", SafetyLevel.Dangerous)], 1, 1, 1)
-    compare_scan_results(scan_url("https://localhost/mock/zip/malicious"), malicious_zip)
+    compare_scan_results(scan_url("https://example.com/mock/zip/malicious"), malicious_zip)
 
 
 def test_scan_huggingface_model():
@@ -535,7 +536,7 @@ def test_scan_huggingface_model():
 def test_main():
     argv = sys.argv
     try:
-        sys.argv = ["picklescan", "-u", "https://localhost/mock/pickle/benign"]
+        sys.argv = ["picklescan", "-u", "https://example.com/mock/pickle/benign"]
         assert main() == 0
         importlib.import_module("picklescan.__main__")
     finally:
