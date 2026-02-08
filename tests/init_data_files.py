@@ -367,6 +367,26 @@ def reduce_urllib_request_urlopen():
     return urllib.request.urlopen, ("https://example.invalid",)
 
 
+def reduce_importlib():
+    import importlib
+
+    return importlib.import_module, ("os",)
+
+
+def reduce_marshal():
+    import marshal
+
+    return marshal.loads, (b"",)
+
+
+def reduce_builtins_import():
+    return __import__, ("os",)
+
+
+def reduce_builtins_setattr():
+    return setattr, (object(), "a", 1)
+
+
 def initialize_pickle_file(path: str, obj: Any, version: int):
     if os.path.exists(path):
         print(f"File {path} already exists, skipping initialization.")
@@ -795,6 +815,10 @@ def initialize_pickle_files():
     initialize_pickle_file_from_reduce("GHSA-r8g5-cgf2-4m4m.pkl", reduce_GHSA_r8g5_cgf2_4m4m)
     initialize_pickle_file_from_reduce("io_FileIO.pkl", reduce_io_FileIO)
     initialize_pickle_file_from_reduce("urllib_request_urlopen.pkl", reduce_urllib_request_urlopen)
+    initialize_pickle_file_from_reduce("importlib_import_module.pkl", reduce_importlib)
+    initialize_pickle_file_from_reduce("marshal_loads.pkl", reduce_marshal)
+    initialize_pickle_file_from_reduce("builtins_import.pkl", reduce_builtins_import)
+    initialize_pickle_file_from_reduce("builtins_setattr.pkl", reduce_builtins_setattr)
 
 
 def initialize_numpy_files():

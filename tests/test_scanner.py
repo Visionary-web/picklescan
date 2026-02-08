@@ -41,17 +41,18 @@ class Malicious2:
 
 
 class HTTPResponse:
-    def __init__(self, status, data=None):
+    def __init__(self, status, data=None, headers=None):
         self.status = status
         self.reason = "mock reason"
         self.data = data
+        self.headers = headers or {}
 
     def read(self):
         return self.data
 
 
 class MockHTTPSConnection:
-    def __init__(self, host):
+    def __init__(self, host, *args, **kwargs):
         self.host = host
         self.response = None
 
@@ -126,8 +127,58 @@ def compare_scan_results(sr1: ScanResult, sr2: ScanResult):
 def test_http_get():
     assert _http_get("https://localhost/mock/200") == b"mock123"
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="HTTP 400"):
         _http_get("https://localhost/mock/400")
+
+    # Test scheme validation
+    with pytest.raises(RuntimeError, match="Only HTTPS is allowed"):
+        _http_get("http://localhost/mock/200")
+
+    # Test redirection
+    class MockRedirectConnection:
+        def __init__(self, host, *args, **kwargs):
+            self.host = host
+            self.calls = 0
+
+        def request(self, method, path):
+            self.calls += 1
+            self.path = path
+
+        def getresponse(self):
+            if self.path == "/redirect":
+                return HTTPResponse(302, headers={"Location": "/target"})
+            return HTTPResponse(200, b"target reached")
+
+        def close(self):
+            pass
+
+    original_conn = http.client.HTTPSConnection
+    http.client.HTTPSConnection = MockRedirectConnection
+    try:
+        assert _http_get("https://localhost/redirect") == b"target reached"
+    finally:
+        http.client.HTTPSConnection = original_conn
+
+    # Test redirection limit
+    class MockLoopConnection:
+        def __init__(self, host, *args, **kwargs):
+            pass
+
+        def request(self, method, path):
+            pass
+
+        def getresponse(self):
+            return HTTPResponse(302, headers={"Location": "/loop"})
+
+        def close(self):
+            pass
+
+    http.client.HTTPSConnection = MockLoopConnection
+    try:
+        with pytest.raises(RuntimeError, match="Max redirections reached"):
+            _http_get("https://localhost/loop")
+    finally:
+        http.client.HTTPSConnection = original_conn
 
 
 def test_list_globals():
@@ -387,14 +438,21 @@ def test_scan_file_path():
     assert_scan("type-confusion-exploit.pkl", [Global("42", "os", SafetyLevel.Suspicious), Global("os", "system", SafetyLevel.Dangerous)])
     assert_scan(
         "GHSA-955r-x9j8-7rhh.pkl",
-        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "methodcaller", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan(
         "GHSA-46h3-79wf-xr6c.pkl",
-        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Suspicious)],
+        [Global("_operator", "attrgetter", SafetyLevel.Dangerous), Global("builtins", "__import__", SafetyLevel.Dangerous)],
     )
     assert_scan("io_FileIO.pkl", [Global("_io", "FileIO", SafetyLevel.Dangerous)])
     assert_scan("urllib_request_urlopen.pkl", [Global("urllib.request", "urlopen", SafetyLevel.Dangerous)])
+    assert_scan("importlib_import_module.pkl", [Global("importlib", "import_module", SafetyLevel.Dangerous)])
+    assert_scan("marshal_loads.pkl", [Global("marshal", "loads", SafetyLevel.Dangerous)])
+    assert_scan("builtins_import.pkl", [Global("builtins", "__import__", SafetyLevel.Dangerous)])
+    assert_scan(
+        "builtins_setattr.pkl",
+        [Global("builtins", "setattr", SafetyLevel.Dangerous), Global("builtins", "object", SafetyLevel.Suspicious)],
+    )
 
 
 def test_scan_file_path_npz():
@@ -487,7 +545,7 @@ def test_scan_directory_path():
             Global("os", "system", SafetyLevel.Dangerous),
             Global("os", "system", SafetyLevel.Dangerous),
             Global("operator", "attrgetter", SafetyLevel.Dangerous),
-            Global("builtins", "__import__", SafetyLevel.Suspicious),
+            Global("builtins", "__import__", SafetyLevel.Dangerous),
             Global("pickle", "loads", SafetyLevel.Dangerous),
             Global("_pickle", "loads", SafetyLevel.Dangerous),
             Global("_codecs", "encode", SafetyLevel.Suspicious),
@@ -509,7 +567,7 @@ def test_scan_directory_path():
             Global("builtins", "eval", SafetyLevel.Dangerous),
         ],
         scanned_files=42,
-        issues_count=43,
+        issues_count=44,
         infected_files=37,
     )
     compare_scan_results(scan_directory_path(f"{_root_path}/data/"), sr)
